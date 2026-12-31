@@ -1,34 +1,87 @@
 /*
  * app.js - the messenger page: connects the board with the screens.
- * Step 4: own token and contacts. The chat follows in steps 5 to 7.
+ *
+ *   board.js      lines to and from the board
+ *   store.js      chat history in this browser
+ *   messenger.js  sending and receiving
+ *   tokens.js     screens "My token" and "Contacts"
+ *   chat.js       screen with one chat
  */
 import { Board } from "./board.js";
+import { ChatScreen } from "./chat.js";
+import { Messenger } from "./messenger.js";
+import { Store } from "./store.js";
 import { TokenScreens } from "./tokens.js";
 import {
   HAS_SERIAL, HAS_USB, chooseBoard, defaultMethod, knownBoard, methodName, onBoardPluggedIn,
 } from "./transport.js";
 
+const FIRMWARE = "step5-messages";      // FIRMWARE_NAME in commands.c
+
 const element = (id) => document.getElementById(id);
 
 let method = defaultMethod();
-let busy = false;
+let busy = true;                         // until start() is through
+
+let store, messenger, chat;              // set in start()
 
 const board = new Board({
+  takeMessages: true,
   onLine: (line) => {
     screens.receiveLine(line);
+    messenger.receiveLine(line);
     if (line.startsWith("ERR,STORAGE,")) {
-      element("storage-error").textContent =
-        "The board cannot read its memory (" + line.slice("ERR,STORAGE,".length) +
-        "). Token and contacts are not available. See README.md, section \"If the board cannot read its memory\".";
+      showProblem("The board cannot read its memory (" + line.slice("ERR,STORAGE,".length) +
+        "). Token and contacts are not available. See README.md, section \"If the board cannot read its memory\".");
     }
   },
   onLost: (reason) => {
-    screens.reset();
+    disconnected();
     setStatus(reason, "error");
     refresh();
   },
 });
-const screens = new TokenScreens(board);
+
+const screens = new TokenScreens(board, {
+  onOpen: openChat,
+  onRenamed: (contact, name) => { if (chat?.contact === contact) chat.setName(name); },
+  onForgotten: (contact) => messenger.forgetContact(contact).then(showUnread).catch(showError),
+});
+
+/** The board is gone: an open chat stays readable, but nothing can be sent. */
+function disconnected() {
+  screens.reset();
+  chat.setCanSend(false);
+  messenger.stop();
+}
+
+function showProblem(text) {
+  element("problem").textContent = text;
+}
+
+function showError(error) {
+  showProblem(error.message);
+}
+
+async function showUnread() {
+  screens.showUnread(await store.countUnread());
+}
+
+/* ---------------- chat screen ---------------- */
+
+/** The browser's "back" (on phones a swipe or button) closes the chat, too. */
+function openChat(contact, name) {
+  history.pushState({ chat: true }, "");
+  element("home").hidden = true;
+  chat.open(contact, name).catch(showError);
+}
+window.addEventListener("popstate", () => {
+  chat.close();
+  element("home").hidden = false;
+  showUnread().catch(showError);
+});
+
+/* ---------------- connection ---------------- */
 
 function setStatus(text, state = "") {
   element("status").textContent = text;
@@ -45,9 +98,14 @@ function refresh() {
 
 async function open(chosen) {
   setStatus("connecting", "wait");
-  element("storage-error").textContent = "";
+  showProblem("");
   const ready = await board.open(method, chosen);
+  if (ready.firmware !== FIRMWARE) {
+    showProblem("The board runs the firmware \"" + ready.firmware + "\", this page needs \"" + FIRMWARE +
+      "\". Flash the firmware from the same package.");
+  }
   screens.start(ready);
+  chat.setCanSend(true);
   setStatus("connected", "ok");
 }
 
@@ -59,7 +117,7 @@ async function exclusively(action) {
   try {
     await action();
   } catch (error) {
-    screens.reset();
+    disconnected();
     setStatus(error.name === "NotFoundError" ? "no board selected" : "failed: " + error.message, "error");
   }
   busy = false;
@@ -69,7 +127,7 @@ async function exclusively(action) {
 element("connect").addEventListener("click", () => exclusively(async () => {
   if (board.connected) {
     await board.close();
-    screens.reset();
+    disconnected();
     setStatus("not connected");
   } else {
     setStatus("choose the board in the browser's list", "wait");
@@ -90,13 +148,29 @@ async function connectToKnownBoard() {
   if (known) await exclusively(() => open(known));
 }
 
-if (!window.isSecureContext) {
-  setStatus("open this page through https:// or http://localhost; USB is blocked on other addresses", "error");
-} else if (!method) {
-  setStatus("this browser has neither WebUSB nor Web Serial", "error");
-} else {
+async function start() {
+  if (!window.isSecureContext) {
+    throw new Error("open this page through https:// or http://localhost; USB is blocked on other addresses");
+  }
+  if (!method) throw new Error("this browser has neither WebUSB nor Web Serial");
+
+  store = await Store.open().catch((error) => {
+    throw new Error("the browser does not allow this page to save the chats (" + error.message + ")");
+  });
+  await store.failUnfinished();
+  messenger = new Messenger(board, store, {
+    onChange: (message) => {
+      chat.update(message).then(() => message.unread && showUnread()).catch(showError);
+    },
+    onProblem: showProblem,
+  });
+  chat = new ChatScreen(messenger, { onClose: () => history.back(), onProblem: showProblem });
+  await showUnread();
+
   setStatus("not connected");
   onBoardPluggedIn(() => setTimeout(connectToKnownBoard, 500));     // as in LoRa RX v6
+  busy = false;
+  refresh();
   connectToKnownBoard();
 }
-refresh();
+start().catch((error) => setStatus(error.message, "error"));

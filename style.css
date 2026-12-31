@@ -19,7 +19,7 @@ body {
 header, main, form { padding: 12px 16px; }
 header { border-bottom: 1px solid var(--line); padding-top: max(12px, env(safe-area-inset-top)); }
 h1 { font-size: 18px; margin: 0; }
-h1 small, #size { color: var(--quiet); font-weight: 400; font-size: 13px; }
+h1 small, #size, #chat-size { color: var(--quiet); font-weight: 400; font-size: 13px; }
 header p { margin: 6px 0 10px; }
 #dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; background: var(--quiet); }
 #dot.ok { background: var(--ok); }
@@ -37,7 +37,7 @@ main { flex: 1; overflow-y: auto; }
 #results li { padding: 6px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; white-space: pre-wrap; }
 .ok { color: var(--ok); }
 .wait { color: var(--wait); }
-.error, #size.error { color: var(--error); }
+.error, #size.error, #chat-size.error { color: var(--error); }
 summary { cursor: pointer; color: var(--quiet); padding: 8px 0; }
 #log {
   max-height: 40vh; overflow-y: auto; color: var(--quiet);
@@ -47,17 +47,18 @@ form {
   display: flex; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--line);
   padding-bottom: max(12px, env(safe-area-inset-bottom));
 }
-form input {
+form input, form textarea {
   flex: 1; min-width: 0; min-height: 44px; font: inherit; padding: 8px 12px;
   border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text);
 }
-#size { flex-basis: 100%; }
+#size, #chat-size { flex-basis: 100%; }
+#size:empty, #chat-size:empty { display: none; }
 
 /* ---- messenger page ---- */
 h2 { font-size: 17px; margin: 0 0 8px; }
 section { margin: 0 0 28px; max-width: 640px; }
 section p { margin: 0 0 10px; }
-section p:empty, form p:empty, main > p:empty { display: none; }
+section p:empty, form p:empty, header > p:empty { display: none; }
 [hidden] { display: none !important; }
 .quiet { color: var(--quiet); }
 .notice { border-left: 3px solid var(--wait); padding-left: 10px; }
@@ -66,13 +67,15 @@ p.token { font-size: 20px; overflow-wrap: anywhere; user-select: all; }
 label { display: block; margin: 0 0 4px; color: var(--quiet); font-size: 14px; }
 button.danger { color: var(--error); }
 #own-form, #contact-form { display: block; border: 0; padding: 0; }
-#own-form input, #contact-form input { width: 100%; margin: 0 0 12px; }
+#own-form input, #contact-form input, form textarea { width: 100%; margin: 0 0 12px; }
 #contact-list { list-style: none; margin: 0 0 12px; padding: 0; }
 #contact-list li {
   display: flex; align-items: center; gap: 12px; padding: 6px 0;
   border-bottom: 1px solid var(--line);
 }
-#contact-list .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#contact-list .open { flex: 1; min-width: 0; display: flex; gap: 12px; align-items: center; text-align: start; border: 0; background: none; padding-inline: 0; }
+#contact-list .name { min-width: 0; overflow-wrap: anywhere; }
+.badge { flex: none; padding: 1px 9px; border-radius: 10px; background: var(--ok); color: var(--back); font-size: 13px; }
 dialog {
   width: min(440px, calc(100vw - 32px)); padding: 20px; border-radius: 12px;
   border: 1px solid var(--line); background: var(--back); color: var(--text);
@@ -80,3 +83,27 @@ dialog {
 dialog::backdrop { background: rgb(0 0 0 / .5); }
 #contact-confirm { margin-top: 16px; }
 #contact-confirm p { margin: 0 0 8px; }
+#contact-saved { margin: 0 0 16px; }
+#contact-saved p { margin: 0 0 8px; }
+
+/* ---- chat ---- */
+#problem { margin: 10px 0 0; }
+#chat { flex: 1; min-height: 0; margin: 0; max-width: none; display: flex; flex-direction: column; }
+#chat-head { display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
+#chat-head h2 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+#bubbles {
+  flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 12px 16px;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.bubble {
+  max-width: min(560px, 85%); padding: 8px 12px; border-radius: 12px;
+  border: 1px solid var(--line); background: var(--card); overflow-wrap: anywhere;
+}
+.bubble.in { align-self: flex-start; border-end-start-radius: 3px; }
+.bubble.out { align-self: flex-end; border-end-end-radius: 3px; background: color-mix(in srgb, var(--ok) 14%, var(--card)); }
+.bubble.failed { border-color: var(--error); }
+.bubble p { margin: 0; white-space: pre-wrap; }
+.bubble small { display: block; color: var(--quiet); font-size: 13px; }
+.bubble.failed small { color: var(--error); }
+.bubble button { margin-top: 6px; }
+form textarea { resize: none; line-height: 1.4; }

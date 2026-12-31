@@ -4,11 +4,11 @@
 import { Board } from "./board.js";
 import { CONTACT_TESTS } from "./contact-tests.js";
 import { TESTS as USB_TESTS } from "./echo-tests.js";
+import { MESSAGE_TESTS } from "./message-tests.js";
 import { TEXT_MAX_BYTES, byteLength, cleanText } from "./protocol.js";
-import { RADIO_TESTS } from "./radio-tests.js";
 import { HAS_SERIAL, HAS_USB, chooseBoard, defaultMethod, methodName } from "./transport.js";
 
-const PAGE_VERSION = "step 4, version 1";
+const PAGE_VERSION = "step 5, version 1";
 const MAX_LOG_LINES = 300;
 
 const element = (id) => document.getElementById(id);
@@ -16,8 +16,11 @@ const element = (id) => document.getElementById(id);
 let method = defaultMethod();
 let busy = false;           // connecting or testing
 
+const listeners = new Set();        // see testBoard.listen()
+
 const board = new Board({
   onLog: log,
+  onLine: (line) => listeners.forEach((listener) => listener(line)),
   onLost: (reason) => {
     setStatus(reason, "error");
     refresh();
@@ -28,6 +31,11 @@ const board = new Board({
 const testBoard = {
   request: (line, timeoutMs) => board.request(line, () => true, timeoutMs),
   requestRaw: (pieces) => board.requestRaw(pieces),
+  /** Calls listener(line) for every line. Returns a function that ends it. */
+  listen: (listener) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  },
 };
 
 /* ---------------- page ---------------- */
@@ -48,7 +56,7 @@ function log(text) {
 function refresh() {
   element("connect").textContent = board.connected ? "Disconnect" : "Connect";
   element("connect").disabled = busy || !method || !window.isSecureContext;
-  for (const id of ["run-usb", "run-radio", "run-contacts", "send"]) {
+  for (const id of ["run-usb", "run-contacts", "run-messages", "send"]) {
     element(id).disabled = busy || !board.connected;
   }
   element("switch").hidden = !(HAS_SERIAL && HAS_USB) || board.connected;
@@ -128,8 +136,8 @@ async function runTests(tests) {
   refresh();
 }
 element("run-usb").addEventListener("click", () => runTests(USB_TESTS));
-element("run-radio").addEventListener("click", () => runTests(RADIO_TESTS));
 element("run-contacts").addEventListener("click", () => runTests(CONTACT_TESTS));
+element("run-messages").addEventListener("click", () => runTests(MESSAGE_TESTS));
 
 /* ---------------- typed text ---------------- */
 

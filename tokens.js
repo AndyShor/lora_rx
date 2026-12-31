@@ -28,10 +28,14 @@ function describe(error) {
 }
 
 export class TokenScreens {
-  /** onChange() is called when the contacts or the own token have changed. */
-  constructor(board, onChange = () => {}) {
+  /** onOpen(number, name): the user wants to chat with this contact.
+   *  onRenamed(number, name), onForgotten(number): changed on the board. */
+  constructor(board, { onOpen, onRenamed, onForgotten }) {
     this.board = board;
-    this.onChange = onChange;
+    this.onOpen = onOpen;
+    this.onRenamed = onRenamed;
+    this.onForgotten = onForgotten;
+    this.unread = new Map();          // number (text) -> unread messages
     this.contacts = new Map();        // number (text) -> name
     this.ownTokenSet = false;
     this.#connectButtons();
@@ -59,6 +63,13 @@ export class TokenScreens {
     if (!line.startsWith("CONTACT,")) return;
     const [, number, name] = splitLine(line, 3);
     this.contacts.set(number, name);
+    this.onRenamed(number, name);
+    this.#draw();
+  }
+
+  /** counts: number of the contact -> unread messages. */
+  showUnread(counts) {
+    this.unread = counts;
     this.#draw();
   }
 
@@ -76,20 +87,30 @@ export class TokenScreens {
     const names = [...this.contacts].sort((a, b) => a[1].localeCompare(b[1]));
     element("contact-list").replaceChildren(...names.map(([number, name]) => this.#contactRow(number, name)));
     element("no-contacts").hidden = names.length > 0;
-    this.onChange();
   }
 
   #contactRow(number, name) {
     const row = document.createElement("li");
+    const open = document.createElement("button");
+    open.className = "open";
+    open.addEventListener("click", () => this.onOpen(number, name));
     const label = document.createElement("span");
     label.className = "name";
     label.dir = "auto";
     label.textContent = name;
+    open.append(label);
+    const unread = this.unread.get(number);
+    if (unread) {
+      const badge = document.createElement("span");
+      badge.className = "badge";
+      badge.textContent = unread + " new";
+      open.append(badge);
+    }
     const edit = document.createElement("button");
     edit.textContent = "Edit";
     edit.setAttribute("aria-label", "Edit " + name);
     edit.addEventListener("click", () => this.#openContact(number));
-    row.append(label, edit);
+    row.append(open, edit);
     return row;
   }
 
@@ -144,10 +165,32 @@ export class TokenScreens {
     element("contact-name").value = isNew ? "" : this.contacts.get(number);
     element("contact-token").value = "";
     element("contact-token-label").textContent = isNew ? "Their token" : "New token (leave empty to keep the old one)";
+    this.#hideContactToken();
+    element("contact-saved").hidden = isNew;
     element("contact-forget").hidden = isNew;
     element("contact-confirm").hidden = true;
     element("contact-error").textContent = "";
     element("contact-dialog").showModal();
+  }
+
+  #hideContactToken() {
+    element("contact-shown").textContent = "";
+    element("contact-show").textContent = "Show saved token";
+  }
+
+  async #toggleContactToken() {
+    if (element("contact-shown").textContent !== "") {
+      this.#hideContactToken();
+      return;
+    }
+    try {
+      const answer = await this.board.request("TOKEN?," + this.edited, (line) => line.startsWith("TOKEN,"));
+      if (!element("contact-dialog").open) return;          // closed meanwhile
+      element("contact-shown").textContent = groupToken(splitLine(answer, 3)[2]);
+      element("contact-show").textContent = "Hide saved token";
+    } catch (error) {
+      element("contact-error").textContent = describe(error);
+    }
   }
 
   /** Name and token are two commands. If the second one fails, the dialog stays
@@ -187,6 +230,7 @@ export class TokenScreens {
     this.contacts.delete(this.edited);
     element("contact-dialog").close();
     this.#draw();
+    this.onForgotten(this.edited);
   }
 
   /* ---------------- buttons ---------------- */
@@ -222,6 +266,7 @@ export class TokenScreens {
 
     element("contact-add").addEventListener("click", () => this.#openContact(null));
     element("contact-form").addEventListener("submit", once(() => this.#saveContact()));
+    element("contact-show").addEventListener("click", once(() => this.#toggleContactToken()));
     element("contact-cancel").addEventListener("click", () => element("contact-dialog").close());
     element("contact-forget").addEventListener("click", () => {
       element("contact-confirm").hidden = false;
@@ -229,6 +274,9 @@ export class TokenScreens {
     });
     element("contact-forget-yes").addEventListener("click", once(() => this.#forgetContact()));
     // Do not leave a token in a closed dialog.
-    element("contact-dialog").addEventListener("close", () => { element("contact-token").value = ""; });
+    element("contact-dialog").addEventListener("close", () => {
+      element("contact-token").value = "";
+      this.#hideContactToken();
+    });
   }
 }

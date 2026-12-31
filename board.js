@@ -11,6 +11,12 @@ import { openBoard } from "./transport.js";
 
 const ANSWER_TIMEOUT_MS = 2000;
 const HELLO_ATTEMPTS = 3;
+const PING_EVERY_MS = 5000;     // the board waits 12 s, PWA_GONE_AFTER_MS in commands.c
+
+/** Lines that the board sends by itself. "queued" is the answer to SEND. */
+function isAnswer(line) {
+  return !line.startsWith("MSG,") && (!line.startsWith("STATE,") || line.endsWith(",queued"));
+}
 
 /** The board answered with ERR. "reason" is its text, for example "duplicate". */
 export class BoardError extends Error {
@@ -23,11 +29,15 @@ export class BoardError extends Error {
 export class Board {
   /** onLine(line): every line after the connection is ready, also answers.
    *  onLost(reason): the connection ended without close().
-   *  onLog(text): lines in both directions, without tokens. Optional. */
-  constructor({ onLine = () => {}, onLost = () => {}, onLog = () => {} } = {}) {
+   *  onLog(text): lines in both directions, without tokens. Optional.
+   *  takeMessages: true tells the board all the time that somebody is here to
+   *  take received messages. */
+  constructor({ onLine = () => {}, onLost = () => {}, onLog = () => {}, takeMessages = false } = {}) {
     this.onLine = onLine;
     this.onLost = onLost;
     this.onLog = onLog;
+    this.takeMessages = takeMessages;
+    this.pingTimer = null;
     this.connection = null;         // from transport.js
     this.ready = false;             // READY was received
     this.waiting = null;            // { accept, resolve } of the running command
@@ -47,11 +57,14 @@ export class Board {
       onLost: (reason) => {
         this.connection = null;
         this.ready = false;
+        clearInterval(this.pingTimer);
         this.onLost(reason);
       },
     });
     try {
-      return await this.#sayHello();
+      const ready = await this.#sayHello();
+      if (this.takeMessages) this.#startPing();
+      return ready;
     } catch (error) {
       await this.close();
       throw error;
@@ -62,7 +75,16 @@ export class Board {
     const connection = this.connection;
     this.connection = null;
     this.ready = false;
+    clearInterval(this.pingTimer);
     await connection?.close();
+  }
+
+  #startPing() {
+    clearInterval(this.pingTimer);
+    this.pingTimer = setInterval(() => {
+      // A missed answer does no harm: the next PING follows.
+      this.request("PING", (line) => line === "OK,PING").catch(() => {});
+    }, PING_EVERY_MS);
   }
 
   /** Sends one line and returns the board's answer to it.
@@ -109,7 +131,7 @@ export class Board {
 
   #receive(line) {
     this.onLog("board: " + hideTokens(line));
-    if (this.waiting && (this.waiting.accept(line) || this.#isErrorAnswer(line))) {
+    if (this.waiting && isAnswer(line) && (this.waiting.accept(line) || this.#isErrorAnswer(line))) {
       const { resolve } = this.waiting;
       this.waiting = null;
       resolve(line);

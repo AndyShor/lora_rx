@@ -15,11 +15,11 @@
     <button id="connect" class="primary" disabled>Connect</button>
     <button id="switch" hidden></button>
   </div>
+  <p id="problem" class="error" role="alert"></p>
 </header>
 
-<main>
-  <p id="needs-board" class="quiet">Connect the board to see your token and your contacts. They are stored on the board.</p>
-  <p id="storage-error" class="error" role="alert"></p>
+<main id="home">
+  <p id="needs-board" class="quiet">Connect the board to see your token, your contacts and the chats.</p>
 
   <section id="own-section" hidden>
     <h2>My token</h2>
@@ -52,11 +52,28 @@
   </section>
 </main>
 
+<section id="chat" hidden>
+  <div id="chat-head">
+    <button id="chat-back" aria-label="Back to the contacts">←</button>
+    <h2 id="chat-name" dir="auto"></h2>
+  </div>
+  <ul id="bubbles" aria-live="polite"></ul>
+  <form id="chat-form" autocomplete="off">
+    <textarea id="chat-text" rows="1" dir="auto" enterkeyhint="send" aria-label="Message" placeholder="Message"></textarea>
+    <button id="chat-send" class="primary" disabled>Send</button>
+    <small id="chat-size"></small>
+  </form>
+</section>
+
 <dialog id="contact-dialog" aria-labelledby="contact-title">
   <form id="contact-form" autocomplete="off">
     <h2 id="contact-title"></h2>
     <label for="contact-name">Name</label>
     <input id="contact-name" type="text" dir="auto" autocapitalize="words" autocomplete="off">
+    <div id="contact-saved">
+      <p id="contact-shown" class="token"></p>
+      <button type="button" id="contact-show"></button>
+    </div>
     <label for="contact-token" id="contact-token-label"></label>
     <input id="contact-token" class="token" type="text" autocapitalize="characters" autocomplete="off" spellcheck="false">
     <p id="contact-error" class="error" role="alert"></p>
@@ -66,7 +83,7 @@
       <button type="button" id="contact-forget" class="danger">Delete</button>
     </div>
     <div id="contact-confirm" hidden>
-      <p>Delete this contact? Messages from this person are then dropped.</p>
+      <p>Delete this contact and the chat? Messages from this person are then dropped.</p>
       <button type="button" id="contact-forget-yes" class="danger">Yes, delete</button>
     </div>
   </form>

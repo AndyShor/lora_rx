@@ -43,6 +43,7 @@ export function splitLine(line, fields) {
 export function hideTokens(line) {
   if (line.startsWith("OWN,")) return "OWN,(token)";
   if (line.startsWith("ADD,")) return "ADD,(token)," + splitLine(line, 3)[2];
+  if (line.startsWith("TOKEN,")) return "TOKEN," + splitLine(line, 3)[1] + ",(token)";
   if (line.startsWith("RETOKEN,")) return "RETOKEN," + splitLine(line, 3)[1] + ",(token)";
   return line;
 }

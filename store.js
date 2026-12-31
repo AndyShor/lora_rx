@@ -1,0 +1,164 @@
+/*
+ * store.js - the chat history, kept by the browser in IndexedDB.
+ * No page elements and no USB in this file.
+ *
+ * One entry per message, sent or received:
+ *   id          number, rises with every new entry. For sent messages it is also
+ *               the <id> in the USB protocol
+ *   contact     number of the contact as text, as in the USB protocol
+ *   direction   "out" or "in"
+ *   time        seconds since 1970, from the sender
+ *   parts       array of texts; null = part not received yet
+ * Only "out":
+ *   state       "queued", "sending", "delivered" or "failed"
+ *   delivered   array: true for each part that the other board has confirmed
+ * Only "in":
+ *   signal      strength of the weakest part in dBm
+ *   snr         signal to noise ratio of that part in dB
+ *   unread      1 until the chat is opened, then missing
+ *
+ * Contact, direction and time together are unique. That is how a repeated part
+ * is recognised, and how parts of one message find each other.
+ */
+const VERSION = 1;
+
+/** IndexedDB request -> promise. */
+function done(request) {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+export class Store {
+  /** Opens the database and creates it if necessary. */
+  static async open(name = "lora-messenger") {
+    const request = indexedDB.open(name, VERSION);
+    request.onupgradeneeded = () => {
+      const messages = request.result.createObjectStore("messages", { keyPath: "id", autoIncrement: true });
+      messages.createIndex("key", ["contact", "direction", "time"], { unique: true });
+      messages.createIndex("contact", "contact");
+      messages.createIndex("unread", "unread");      // contains only entries that have this field
+    };
+    return new Store(await done(request));
+  }
+
+  constructor(database) {
+    this.database = database;
+  }
+
+  close() {
+    this.database.close();
+  }
+
+  /** Runs work(messages) in one transaction: all of it is saved, or nothing.
+   *  Resolves with the result of work after the browser has saved it. */
+  async #change(work) {
+    // "strict": the browser reports success only after writing to the disk.
+    const transaction = this.database.transaction("messages", "readwrite", { durability: "strict" });
+    const finished = new Promise((resolve, reject) => {
+      transaction.oncomplete = resolve;
+      transaction.onabort = () => reject(transaction.error ?? new Error("history could not be saved"));
+    });
+    finished.catch(() => {});             // reported below; this avoids a second report
+    let result;
+    try {
+      result = await work(transaction.objectStore("messages"));
+    } catch (error) {
+      try { transaction.abort(); } catch {}   // already ended
+      throw error;
+    }
+    await finished;
+    return result;
+  }
+
+  #read() {
+    return this.database.transaction("messages").objectStore("messages");
+  }
+
+  /** Saves a new message to a contact and returns the entry.
+   *  Two messages in the same second get different times. */
+  addOutgoing(contact, parts, now = Math.floor(Date.now() / 1000)) {
+    return this.#change(async (messages) => {
+      const earlier = IDBKeyRange.bound([contact, "out", 0], [contact, "out", Infinity]);
+      const last = await done(messages.index("key").openCursor(earlier, "prev"));
+      const message = {
+        contact,
+        direction: "out",
+        time: last ? Math.max(now, last.value.time + 1) : now,
+        parts,
+        state: "queued",
+        delivered: parts.map(() => false),
+      };
+      message.id = await done(messages.add(message));
+      return message;
+    });
+  }
+
+  /** Saves a received part. Returns the whole message, or null if this part was
+   *  there already or does not fit to the other parts. */
+  addIncoming({ contact, time, part, parts, signal, snr, text }) {
+    return this.#change(async (messages) => {
+      const known = await done(messages.index("key").get([contact, "in", time]));
+      const message = known ?? {
+        contact, direction: "in", time, parts: Array(parts).fill(null), signal, snr,
+      };
+      if (message.parts.length !== parts || message.parts[part - 1] !== null) return null;
+
+      message.parts[part - 1] = text;
+      message.unread = 1;
+      if (signal < message.signal) Object.assign(message, { signal, snr });
+      message.id = await done(messages.put(message));
+      return message;
+    });
+  }
+
+  /** Saves a changed entry. */
+  save(message) {
+    return this.#change((messages) => done(messages.put(message)));
+  }
+
+  /** All messages of a contact, in the order in which they were saved. */
+  async list(contact) {
+    return done(this.#read().index("contact").getAll(contact));
+  }
+
+  /** Contact -> number of unread messages. */
+  async countUnread() {
+    const counts = new Map();
+    for (const { contact } of await done(this.#read().index("unread").getAll())) {
+      counts.set(contact, (counts.get(contact) ?? 0) + 1);
+    }
+    return counts;
+  }
+
+  markRead(contact) {
+    return this.#change(async (messages) => {
+      for (const message of await done(messages.index("unread").getAll())) {
+        if (message.contact !== contact) continue;
+        delete message.unread;
+        await done(messages.put(message));
+      }
+    });
+  }
+
+  /** Messages that were not finished when the page was closed. */
+  failUnfinished() {
+    return this.#change(async (messages) => {
+      for (const message of await done(messages.getAll())) {
+        if (message.state !== "queued" && message.state !== "sending") continue;
+        message.state = "failed";
+        await done(messages.put(message));
+      }
+    });
+  }
+
+  /** Deletes the whole chat with a contact. */
+  removeContact(contact) {
+    return this.#change(async (messages) => {
+      for (const id of await done(messages.index("contact").getAllKeys(contact))) {
+        await done(messages.delete(id));
+      }
+    });
+  }
+}
