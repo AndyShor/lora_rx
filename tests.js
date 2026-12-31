@@ -6,9 +6,10 @@ import { CONTACT_TESTS } from "./contact-tests.js";
 import { TESTS as USB_TESTS } from "./echo-tests.js";
 import { MESSAGE_TESTS } from "./message-tests.js";
 import { TEXT_MAX_BYTES, byteLength, cleanText } from "./protocol.js";
+import { keepPageOffline } from "./offline.js";
+import { PAGE_VERSION } from "./version.js";
 import { HAS_SERIAL, HAS_USB, chooseBoard, defaultMethod, methodName } from "./transport.js";
 
-const PAGE_VERSION = "step 6, version 1";
 const MAX_LOG_LINES = 300;
 
 const element = (id) => document.getElementById(id);
@@ -177,7 +178,8 @@ element("text").addEventListener("input", showSize);
 
 /* ---------------- start ---------------- */
 
-element("version").textContent = PAGE_VERSION;
+element("version").textContent = "version " + PAGE_VERSION;
+keepPageOffline().catch((error) => log("[page] not saved for offline use: " + error.message));
 if (!window.isSecureContext) {
   setStatus("open this page through https:// or http://localhost; USB is blocked on other addresses", "error");
 } else if (!method) {

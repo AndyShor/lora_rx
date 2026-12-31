@@ -107,3 +107,5 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 .bubble.failed small { color: var(--error); }
 .bubble button { margin-top: 6px; }
 form textarea { resize: none; line-height: 1.4; }
+#update { margin: 10px 0 0; }
+#contact-list li { gap: 8px; }

@@ -4,22 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>LoRa messenger</title>
-<link rel="icon" href="data:,">
+<meta name="theme-color" content="#111111">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-  <h1>LoRa messenger</h1>
+  <h1>LoRa messenger <small id="version"></small></h1>
   <p><span id="dot"></span><span id="status">loading</span></p>
   <div class="buttons">
     <button id="connect" class="primary" disabled>Connect</button>
     <button id="switch" hidden></button>
   </div>
   <p id="problem" class="error" role="alert"></p>
+  <p id="update" hidden>A new version of this page is ready. <button id="update-now">Update now</button></p>
 </header>
 
 <main id="home">
-  <p id="needs-board" class="quiet">Connect the board to see your token, your contacts and the chats.</p>
+  <p id="needs-board" class="quiet">No board connected. You can read the chats; to send and receive, connect the board.</p>
 
   <section id="own-section" hidden>
     <h2>My token</h2>

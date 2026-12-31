@@ -1,5 +1,7 @@
 /*
- * store.js - the chat history, kept by the browser in IndexedDB.
+ * store.js - what the browser remembers, in IndexedDB: the chat history, and the
+ * names of the contacts, so that the chats can be read without the board.
+ * Tokens are never stored here.
  * No page elements and no USB in this file.
  *
  * One entry per message, sent or received:
@@ -19,8 +21,21 @@
  *
  * Contact, direction and time together are unique. That is how a repeated part
  * is recognised, and how parts of one message find each other.
+ *
+ * Contacts: { contact, name }, the list of the board that was connected last.
  */
-const VERSION = 1;
+const VERSION = 2;         // 1: without contacts (steps 5 and 6)
+
+/** Creates what is missing in a database of an older version, or everything. */
+function upgrade(database, oldVersion) {
+  if (oldVersion < 1) {
+    const messages = database.createObjectStore("messages", { keyPath: "id", autoIncrement: true });
+    messages.createIndex("key", ["contact", "direction", "time"], { unique: true });
+    messages.createIndex("contact", "contact");
+    messages.createIndex("unread", "unread");        // contains only entries that have this field
+  }
+  if (oldVersion < 2) database.createObjectStore("contacts", { keyPath: "contact" });
+}
 
 /** IndexedDB request -> promise. */
 function done(request) {
@@ -34,13 +49,14 @@ export class Store {
   /** Opens the database and creates it if necessary. */
   static async open(name = "lora-messenger") {
     const request = indexedDB.open(name, VERSION);
-    request.onupgradeneeded = () => {
-      const messages = request.result.createObjectStore("messages", { keyPath: "id", autoIncrement: true });
-      messages.createIndex("key", ["contact", "direction", "time"], { unique: true });
-      messages.createIndex("contact", "contact");
-      messages.createIndex("unread", "unread");      // contains only entries that have this field
-    };
-    return new Store(await done(request));
+    request.onupgradeneeded = (event) => upgrade(request.result, event.oldVersion);
+    const blocked = new Promise((_, reject) => {
+      request.onblocked = () => reject(new Error("close all other tabs with this page, then load it again"));
+    });
+    const database = await Promise.race([done(request), blocked]);
+    // A newer page in another tab wants to change the database: do not block it.
+    database.onversionchange = () => database.close();
+    return new Store(database);
   }
 
   constructor(database) {
@@ -51,11 +67,11 @@ export class Store {
     this.database.close();
   }
 
-  /** Runs work(messages) in one transaction: all of it is saved, or nothing.
+  /** Runs work(objectStore) in one transaction: all of it is saved, or nothing.
    *  Resolves with the result of work after the browser has saved it. */
-  async #change(work) {
+  async #change(work, name = "messages") {
     // "strict": the browser reports success only after writing to the disk.
-    const transaction = this.database.transaction("messages", "readwrite", { durability: "strict" });
+    const transaction = this.database.transaction(name, "readwrite", { durability: "strict" });
     const finished = new Promise((resolve, reject) => {
       transaction.oncomplete = resolve;
       transaction.onabort = () => reject(transaction.error ?? new Error("history could not be saved"));
@@ -63,7 +79,7 @@ export class Store {
     finished.catch(() => {});             // reported below; this avoids a second report
     let result;
     try {
-      result = await work(transaction.objectStore("messages"));
+      result = await work(transaction.objectStore(name));
     } catch (error) {
       try { transaction.abort(); } catch {}   // already ended
       throw error;
@@ -151,6 +167,20 @@ export class Store {
         await done(messages.put(message));
       }
     });
+  }
+
+  /** Replaces the remembered names. names: Map of contact -> name. */
+  saveNames(names) {
+    return this.#change(async (contacts) => {
+      await done(contacts.clear());
+      for (const [contact, name] of names) await done(contacts.put({ contact, name }));
+    }, "contacts");
+  }
+
+  /** The remembered names as Map of contact -> name. */
+  async loadNames() {
+    const contacts = this.database.transaction("contacts").objectStore("contacts");
+    return new Map((await done(contacts.getAll())).map(({ contact, name }) => [contact, name]));
   }
 
   /** Deletes the whole chat with a contact. */

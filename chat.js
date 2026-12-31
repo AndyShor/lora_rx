@@ -41,7 +41,6 @@ export class ChatScreen {
     this.messenger = messenger;
     this.onProblem = onProblem;
     this.contact = null;             // number of the open chat, or null
-    this.canSend = false;
     this.bubbles = new Map();        // message id -> element
     this.drafts = new Map();         // contact -> text that was not sent
 
@@ -57,6 +56,7 @@ export class ChatScreen {
       this.#send();
     });
     element("chat-text").addEventListener("input", () => this.#showSize());
+    this.setCanSend(false);
   }
 
   async open(contact, name) {
@@ -89,6 +89,7 @@ export class ChatScreen {
 
   setCanSend(canSend) {
     this.canSend = canSend;
+    element("chat-text").placeholder = canSend ? "Message" : "Connect the board to send";
     this.#showSize();
     for (const button of document.querySelectorAll("#bubbles button")) button.disabled = !canSend;
   }

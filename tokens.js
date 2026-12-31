@@ -29,12 +29,15 @@ function describe(error) {
 
 export class TokenScreens {
   /** onOpen(number, name): the user wants to chat with this contact.
-   *  onRenamed(number, name), onForgotten(number): changed on the board. */
-  constructor(board, { onOpen, onRenamed, onForgotten }) {
+   *  onRenamed(number, name), onForgotten(number): changed on the board.
+   *  onList(contacts): the list from the board is complete or has changed. */
+  constructor(board, { onOpen, onRenamed, onForgotten, onList }) {
     this.board = board;
     this.onOpen = onOpen;
     this.onRenamed = onRenamed;
     this.onForgotten = onForgotten;
+    this.onList = onList;
+    this.expected = 0;                // contacts announced by the board
     this.unread = new Map();          // number (text) -> unread messages
     this.contacts = new Map();        // number (text) -> name
     this.ownTokenSet = false;
@@ -42,9 +45,9 @@ export class TokenScreens {
     this.reset();
   }
 
-  /** Not connected: show nothing. */
+  /** Not connected: the names stay, so that the chats can be read. Everything
+   *  that needs the board disappears. */
   reset() {
-    this.contacts.clear();
     this.ownTokenSet = false;
     this.#hideOwnToken();
     element("own-form").hidden = true;
@@ -59,11 +62,27 @@ export class TokenScreens {
     this.#draw();
   }
 
+  /** Shows the names that the browser remembers from the last connection. */
+  showRemembered(contacts) {
+    this.contacts = contacts;
+    this.#draw();
+  }
+
   receiveLine(line) {
+    if (line.startsWith("READY,")) {
+      const [, , ownTokenSet, count] = line.split(",");
+      this.contacts = new Map();                 // the CONTACT lines follow
+      this.expected = Number(count);
+      // A board without token and contacts is new, or its memory cannot be read.
+      // Then the remembered names stay as they are.
+      if (this.expected === 0 && ownTokenSet === "1") this.onList(this.contacts);
+      return;
+    }
     if (!line.startsWith("CONTACT,")) return;
     const [, number, name] = splitLine(line, 3);
     this.contacts.set(number, name);
     this.onRenamed(number, name);
+    if (this.contacts.size >= this.expected) this.onList(this.contacts);
     this.#draw();
   }
 
@@ -79,7 +98,8 @@ export class TokenScreens {
     const connected = this.board.connected;
     element("needs-board").hidden = connected;
     element("own-section").hidden = !connected;
-    element("contacts-section").hidden = !connected;
+    element("contacts-section").hidden = !connected && this.contacts.size === 0;
+    element("contact-add").hidden = !connected;
     element("own-saved").hidden = !this.ownTokenSet || !element("own-form").hidden;
     element("own-cancel").hidden = !this.ownTokenSet;
     element("own-warning").hidden = !this.ownTokenSet;
@@ -106,11 +126,18 @@ export class TokenScreens {
       badge.textContent = unread + " new";
       open.append(badge);
     }
+    const chat = document.createElement("button");
+    chat.className = "primary";
+    chat.textContent = "Chat";
+    chat.setAttribute("aria-label", "Chat with " + name);
+    chat.addEventListener("click", () => this.onOpen(number, name));
     const edit = document.createElement("button");
+    edit.hidden = !this.board.connected;
+    edit.className = "edit";
     edit.textContent = "Edit";
     edit.setAttribute("aria-label", "Edit " + name);
     edit.addEventListener("click", () => this.#openContact(number));
-    row.append(open, edit);
+    row.append(open, chat, edit);
     return row;
   }
 
@@ -228,6 +255,8 @@ export class TokenScreens {
       return;
     }
     this.contacts.delete(this.edited);
+    this.expected = 0;                           // the list is complete already
+    this.onList(this.contacts);
     element("contact-dialog").close();
     this.#draw();
     this.onForgotten(this.edited);

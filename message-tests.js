@@ -1,6 +1,6 @@
 /*
- * message-tests.js - the automatic tests of steps 5 and 6: splitting, chat
- * history, message memory of the board, and sending without an answer. No page elements in this file.
+ * message-tests.js - the automatic tests of steps 5 to 7: splitting, chat
+ * history, offline use, message memory of the board, and sending without an answer. No page elements in this file.
  *
  * No second board is needed. The history tests use a database of their own; the
  * real chats are not touched. The contact used for sending is deleted again.
@@ -13,6 +13,8 @@ import { generateToken } from "./token-format.js";
 const TEST_DATABASE = "lora-messenger-test";
 const ATTEMPTS = 4;                     // 1 + LINK_REPEATS in link.h
 const FAILED_AFTER_MS = 15000;          // the board needs 2 to 7 s
+
+const OFFLINE_WAIT_MS = 15000;
 
 const SAMPLES = [
   "Meet at the north gate, bring water. ", "Grüße aus Dortmund, ", "Привет, встречаемся у ворот. ",
@@ -96,10 +98,28 @@ export const MESSAGE_TESTS = [
     expect(list.map((entry) => entry.state ?? joinParts(entry.parts)),
       ["failed", "delivered", "one two three", "other"], "chat after opening it again");
 
+    await store.saveNames(new Map([["1", "Anna"], ["2", "Борис"]]));
+    await store.saveNames(new Map([["2", "Борис 👍"]]));
+    expect([...await store.loadNames()], [["2", "Борис 👍"]], "remembered names");
+
     await store.removeContact("1");
     expect([(await store.list("1")).length, (await store.list("2")).length], [0, 2], "messages after deleting a chat");
     return "saved, joined, repeated part recognised";
   })],
+
+  ["Page is saved for offline use", async () => {
+    if (!("serviceWorker" in navigator)) throw new Error("this browser cannot do that");
+    const waiting = new Promise((_, reject) => setTimeout(
+      () => reject(new Error("not saved yet. After an upload wait 10 minutes, then load the page again")),
+      OFFLINE_WAIT_MS));
+    await Promise.race([navigator.serviceWorker.ready, waiting]);
+    let files = 0;
+    for (const name of await caches.keys()) {
+      if (name.startsWith("lora-messenger-")) files = Math.max(files, (await (await caches.open(name)).keys()).length);
+    }
+    if (files === 0) throw new Error("no saved files found");
+    return files + " files";
+  }],
 
   ["Radio chip works", async (board) => {
     const answer = await board.request("RADIO");

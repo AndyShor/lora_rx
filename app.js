@@ -6,15 +6,18 @@
  *   messenger.js  sending and receiving
  *   tokens.js     screens "My token" and "Contacts"
  *   chat.js       screen with one chat
+ *   offline.js    keeps the page usable without internet
  */
 import { Board } from "./board.js";
 import { ChatScreen } from "./chat.js";
 import { Messenger } from "./messenger.js";
+import { keepPageOffline } from "./offline.js";
 import { Store } from "./store.js";
 import { TokenScreens } from "./tokens.js";
 import {
   HAS_SERIAL, HAS_USB, chooseBoard, defaultMethod, knownBoard, methodName, onBoardPluggedIn,
 } from "./transport.js";
+import { PAGE_VERSION } from "./version.js";
 
 const FIRMWARE = "step6-inbox";      // FIRMWARE_NAME in commands.c
 
@@ -48,6 +51,7 @@ const board = new Board({
 
 const screens = new TokenScreens(board, {
   onOpen: openChat,
+  onList: (contacts) => store.saveNames(contacts).catch(showError),
   onRenamed: (contact, name) => { if (chat?.contact === contact) chat.setName(name); },
   onForgotten: (contact) => messenger.forgetContact(contact).then(showUnread).catch(showError),
 });
@@ -169,6 +173,7 @@ async function start() {
     onProblem: showProblem,
   });
   chat = new ChatScreen(messenger, { onClose: () => history.back(), onProblem: showProblem });
+  screens.showRemembered(await store.loadNames());
   await showUnread();
 
   setStatus("not connected");
@@ -177,4 +182,14 @@ async function start() {
   refresh();
   connectToKnownBoard();
 }
+element("version").textContent = PAGE_VERSION;
 start().catch((error) => setStatus(error.message, "error"));
+
+keepPageOffline((useIt) => {
+  element("update").hidden = false;
+  element("update-now").addEventListener("click", useIt);
+}).catch((error) => showProblem("This page could not be saved for offline use: " + error.message));
+
+// Asks the browser not to delete the chats when space runs out. Only as an
+// installed app, because some browsers show a question for this.
+if (matchMedia("(display-mode: standalone)").matches) navigator.storage?.persist?.();
