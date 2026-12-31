@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>LoRa messenger: tests</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>LoRa messenger: tests <small id="version"></small></h1>
+  <p><span id="dot"></span><span id="status">loading</span></p>
+  <div class="buttons">
+    <button id="connect" class="primary" disabled>Connect</button>
+    <button id="run-usb" disabled>Run USB tests</button>
+    <button id="run-radio" disabled>Run radio tests</button>
+    <button id="run-contacts" disabled>Run contact tests</button>
+    <button id="switch" hidden></button>
+  </div>
+</header>
+
+<main>
+  <ul id="results"></ul>
+  <details>
+    <summary>Lines to and from the board</summary>
+    <div id="log"></div>
+  </details>
+</main>
+
+<form id="form" autocomplete="off">
+  <input id="text" type="text" dir="auto" enterkeyhint="send" aria-label="Text to send" placeholder="Type a text, the board sends it back">
+  <button id="send" disabled>Send</button>
+  <small id="size"></small>
+</form>
+
+<script type="module" src="tests.js"></script>
+</body>
+</html>
