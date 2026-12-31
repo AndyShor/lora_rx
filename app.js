@@ -16,7 +16,7 @@ import {
   HAS_SERIAL, HAS_USB, chooseBoard, defaultMethod, knownBoard, methodName, onBoardPluggedIn,
 } from "./transport.js";
 
-const FIRMWARE = "step5-messages";      // FIRMWARE_NAME in commands.c
+const FIRMWARE = "step6-inbox";      // FIRMWARE_NAME in commands.c
 
 const element = (id) => document.getElementById(id);
 
@@ -33,6 +33,10 @@ const board = new Board({
     if (line.startsWith("ERR,STORAGE,")) {
       showProblem("The board cannot read its memory (" + line.slice("ERR,STORAGE,".length) +
         "). Token and contacts are not available. See README.md, section \"If the board cannot read its memory\".");
+    }
+    if (line.startsWith("ERR,INBOX,")) {
+      showProblem("The board cannot store received messages (" + line.slice("ERR,INBOX,".length) +
+        "). Sending works, but others see \"failed\". See README.md, section \"If the board cannot store messages\".");
     }
   },
   onLost: (reason) => {

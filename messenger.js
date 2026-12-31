@@ -8,7 +8,8 @@
  * continues with the missing parts.
  *
  * Receiving: the board repeats a part until it gets GOT. GOT is sent only after
- * the part has been saved, so a part cannot get lost on the way.
+ * the part has been saved, so a part cannot get lost on the way. Until then the
+ * board keeps it in flash.
  */
 import { BoardError } from "./board.js";
 import { splitLine } from "./protocol.js";

@@ -8,7 +8,7 @@ import { MESSAGE_TESTS } from "./message-tests.js";
 import { TEXT_MAX_BYTES, byteLength, cleanText } from "./protocol.js";
 import { HAS_SERIAL, HAS_USB, chooseBoard, defaultMethod, methodName } from "./transport.js";
 
-const PAGE_VERSION = "step 5, version 1";
+const PAGE_VERSION = "step 6, version 1";
 const MAX_LOG_LINES = 300;
 
 const element = (id) => document.getElementById(id);
@@ -89,8 +89,9 @@ element("connect").addEventListener("click", async () => {
       setStatus("choose the board in the browser's list", "wait");
       const chosen = await chooseBoard(method);
       setStatus("connecting", "wait");
-      const { kind, firmware, contacts } = await board.open(method, chosen);
-      setStatus("connected by " + kind + ", firmware: " + firmware + ", contacts: " + contacts, "ok");
+      const { kind, firmware, contacts, storedParts } = await board.open(method, chosen);
+      setStatus("connected by " + kind + ", firmware: " + firmware + ", contacts: " + contacts +
+        ", waiting message parts: " + storedParts, "ok");
     }
   } catch (error) {
     setStatus(error.name === "NotFoundError" ? "no board selected" : "failed: " + error.message, "error");

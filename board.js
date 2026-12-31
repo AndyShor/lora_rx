@@ -139,9 +139,11 @@ export class Board {
     if (this.ready) this.onLine(line);
   }
 
-  /** ERR,STORAGE comes by itself after READY and is no answer to a command. */
+  /** ERR,STORAGE and ERR,INBOX come by themselves after READY and are no answers.
+   *  (The test page asks for INBOX and accepts every answer.) */
   #isErrorAnswer(line) {
-    return this.ready && line.startsWith("ERR,") && !line.startsWith("ERR,STORAGE,");
+    return this.ready && line.startsWith("ERR,") && !line.startsWith("ERR,STORAGE,") &&
+      !line.startsWith("ERR,INBOX,");
   }
 
   /** Everything before READY is old output that was still waiting in the board. */

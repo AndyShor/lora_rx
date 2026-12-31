@@ -1,6 +1,6 @@
 /*
- * message-tests.js - the automatic tests of step 5: splitting, chat history,
- * and sending without an answer. No page elements in this file.
+ * message-tests.js - the automatic tests of steps 5 and 6: splitting, chat
+ * history, message memory of the board, and sending without an answer. No page elements in this file.
  *
  * No second board is needed. The history tests use a database of their own; the
  * real chats are not touched. The contact used for sending is deleted again.
@@ -107,6 +107,13 @@ export const MESSAGE_TESTS = [
     const [, , frequency, power] = answer.split(",");
     return Number(frequency) / 1e6 + " MHz, " + power + " dBm";
   }, { stopOnFailure: true }],
+
+  ["Message memory of the board works", async (board) => {
+    const answer = await board.request("INBOX");
+    if (!answer.startsWith("INBOX,OK,")) throw new Error("board reports: " + answer);
+    const [, , waiting, limit] = answer.split(",");
+    return waiting + " of " + limit + " parts used";
+  }],
 
   ["Wrong message commands are refused", async (board) => {
     const refused = async (line, expected) => expect(await board.request(line), expected, line);
